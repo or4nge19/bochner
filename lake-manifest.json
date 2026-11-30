@@ -3,12 +3,15 @@
  "packagesDir": ".lake/packages",
  "packages": [
   {
-   "type": "path",
+   "url": "https://github.com/or4nge19/kolmogorov_extension4.git",
+   "type": "git",
+   "subDir": null,
    "scope": "",
+   "rev": "71704338a967be504cc5262d0d494e18626167df",
    "name": "kolmogorov_extension4",
    "manifestFile": "lake-manifest.json",
+   "inputRev": "71704338a967be504cc5262d0d494e18626167df",
    "inherited": false,
-   "dir": "../kolmogorov_extension4",
    "configFile": "lakefile.toml"
   },
   {
