@@ -383,7 +383,7 @@ private lemma gaussian_eq_charFun (ε : ℝ) (hε : 0 < ε) :
 lemma isPositiveDefinite_gaussian (ε : ℝ) (hε : 0 < ε) :
     IsPositiveDefinite (fun x : V => cexp (-(ε : ℂ) * ↑(‖x‖ ^ 2))) := by
   obtain ⟨μ, hfin, hcharFun⟩ := gaussian_eq_charFun (V := V) ε hε
-  haveI := hfin
+  have := hfin
   have hpd := isPositiveDefinite_charFun μ
   convert hpd using 1; ext t; exact (hcharFun t).symm
 
@@ -420,7 +420,7 @@ lemma gaussianRegularize_pd (φ : V → ℂ) (hpd : IsPositiveDefinite φ)
     -- So gaussianRegularize φ ε t = φ t * charFun μ t
     -- and isPositiveDefinite_mul_charFun gives the result
     obtain ⟨μ, hfin, hcharFun⟩ := gaussian_eq_charFun (V := V) ε hε
-    haveI := hfin
+    have := hfin
     have hmul := isPositiveDefinite_mul_charFun hpd μ
     have heq : ∀ t, gaussianRegularize φ ε t = φ t * charFun μ t := by
       intro t; simp only [gaussianRegularize]; rw [← hcharFun t]
@@ -818,7 +818,93 @@ private lemma integral_norm_ft_gaussian_eq_one (t : ℝ) (ht : 0 < t) :
   rw [show (∫ x : V, 𝓕 g x) = (∫ x : V, 𝓕 (fun ξ : V => cexp (-(t : ℂ) * ↑(‖ξ‖ ^ 2))) x)
     from rfl, integral_ft_gaussian_eq_one t ht]; simp
 
-set_option maxHeartbeats 800000 in
+/-- Parseval bound against a Gaussian: if `‖ψ‖ ≤ c` everywhere, then for each `t > 0`,
+    `Re ∫ (𝓕 ψ)(ξ) e^{-t‖ξ‖²} dξ = Re ∫ ψ · 𝓕(e^{-t‖·‖²}) ≤ c · ∫ ‖𝓕(e^{-t‖·‖²})‖ = c`. -/
+private lemma re_integral_fourier_mul_gaussian_le {ψ : V → ℂ} (hψ_int : Integrable ψ)
+    (hψ_cont : Continuous ψ) {c : ℝ} (hc : ∀ x, ‖ψ x‖ ≤ c) {t : ℝ} (ht : 0 < t) :
+    (∫ ξ : V, 𝓕 ψ ξ * cexp (-(t : ℂ) * ↑(‖ξ‖ ^ 2))).re ≤ c := by
+  set g_t := fun ξ : V => cexp (-(t : ℂ) * ↑(‖ξ‖ ^ 2))
+  have hgt_int : Integrable g_t := gaussian_cexp_integrable t ht
+  rw [parseval_l1 ψ g_t hψ_int hgt_int]
+  have hft_gt_int : Integrable (𝓕 g_t) := ft_gaussian_integrable t ht
+  have hprod_int : Integrable (fun x => ψ x * 𝓕 g_t x) :=
+    hft_gt_int.bdd_mul hψ_cont.aestronglyMeasurable (ae_of_all _ hc)
+  calc (∫ x, ψ x * 𝓕 g_t x).re
+      ≤ ‖∫ x, ψ x * 𝓕 g_t x‖ := Complex.re_le_norm _
+    _ ≤ ∫ x, ‖ψ x * 𝓕 g_t x‖ := norm_integral_le_integral_norm _
+    _ ≤ ∫ x, c * ‖𝓕 g_t x‖ := by
+        refine integral_mono hprod_int.norm (hft_gt_int.norm.const_mul _) fun x => ?_
+        rw [norm_mul]
+        exact mul_le_mul_of_nonneg_right (hc x) (norm_nonneg _)
+    _ = c * ∫ x, ‖𝓕 g_t x‖ := integral_const_mul _ _
+    _ = c := by rw [integral_norm_ft_gaussian_eq_one t ht, mul_one]
+
+omit [InnerProductSpace ℝ V] [FiniteDimensional ℝ V] [MeasurableSpace V] [BorelSpace V] in
+/-- `e^{-t‖ξ‖²}` (complex exponential of a real argument) is the real number `exp (-t‖ξ‖²)`. -/
+private lemma cexp_neg_mul_sq_norm_eq_ofReal (t : ℝ) (ξ : V) :
+    cexp (-(t : ℂ) * ↑(‖ξ‖ ^ 2)) = ↑(Real.exp (-t * ‖ξ‖ ^ 2)) := by
+  rw [Complex.ofReal_exp]; push_cast; ring_nf
+
+omit [InnerProductSpace ℝ V] [FiniteDimensional ℝ V] [MeasurableSpace V] [BorelSpace V] in
+/-- For `z` with `0 ≤ re z` and `im z = 0`, `‖z e^{-t‖ξ‖²}‖ = re (z e^{-t‖ξ‖²})`. -/
+private lemma norm_mul_cexp_neg_mul_sq_norm_eq_re {z : ℂ} (hre : 0 ≤ z.re) (him : z.im = 0)
+    (t : ℝ) (ξ : V) :
+    ‖z * cexp (-(t : ℂ) * ↑(‖ξ‖ ^ 2))‖ = (z * cexp (-(t : ℂ) * ↑(‖ξ‖ ^ 2))).re := by
+  rw [cexp_neg_mul_sq_norm_eq_ofReal, Complex.norm_mul, Complex.norm_real, Real.norm_eq_abs,
+    abs_of_nonneg (Real.exp_nonneg _), Complex.re_mul_ofReal,
+    Complex.norm_eq_sqrt_sq_add_sq, him, sq (0 : ℝ), mul_zero, add_zero, Real.sqrt_sq hre]
+
+omit [InnerProductSpace ℝ V] [FiniteDimensional ℝ V] [MeasurableSpace V] [BorelSpace V] in
+/-- `z e^{-‖ξ‖²/(n+1)} → z` as `n → ∞`. -/
+private lemma tendsto_mul_cexp_neg_inv_succ_mul_sq_norm (z : ℂ) (ξ : V) :
+    Tendsto (fun n : ℕ => z * cexp (-(↑(1 / ((n : ℝ) + 1)) : ℂ) * ↑(‖ξ‖ ^ 2))) atTop
+      (𝓝 z) := by
+  have htn : Tendsto (fun n : ℕ => 1 / ((n : ℝ) + 1)) atTop (𝓝 0) := by
+    have h := (tendsto_const_div_atTop_nhds_zero_nat (1 : ℝ)).comp (tendsto_add_atTop_nat 1)
+    simpa only [Function.comp_def, Nat.cast_add, Nat.cast_one] using h
+  have harg : Tendsto (fun n : ℕ => -(↑(1 / ((n : ℝ) + 1)) : ℂ) * ↑(‖ξ‖ ^ 2)) atTop
+      (𝓝 (-((0 : ℝ) : ℂ) * ↑(‖ξ‖ ^ 2))) :=
+    ((Complex.continuous_ofReal.tendsto 0).comp htn).neg.mul_const _
+  rw [Complex.ofReal_zero, neg_zero, zero_mul] at harg
+  have hexp := (Complex.continuous_exp.tendsto 0).comp harg
+  rw [Complex.exp_zero] at hexp
+  simpa only [Function.comp_def, mul_one] using hexp.const_mul z
+
+/-- Fatou's lemma against Gaussians: a continuous bounded `F` with nonnegative real values whose
+    Gaussian-damped integrals have real part at most `c` satisfies `∫⁻ ‖F‖ₑ ≤ ofReal c`. -/
+private lemma lintegral_enorm_le_of_re_integral_mul_gaussian_le {F : V → ℂ}
+    (hF_cont : Continuous F) {C : ℝ} (hF_bdd : ∀ ξ, ‖F ξ‖ ≤ C)
+    (hF_nonneg : ∀ ξ, 0 ≤ (F ξ).re ∧ (F ξ).im = 0) {c : ℝ}
+    (hbound : ∀ t : ℝ, 0 < t → (∫ ξ : V, F ξ * cexp (-(t : ℂ) * ↑(‖ξ‖ ^ 2))).re ≤ c) :
+    ∫⁻ ξ, ‖F ξ‖ₑ ≤ ENNReal.ofReal c := by
+  set tn : ℕ → ℝ := fun n => 1 / ((n : ℝ) + 1)
+  have htn_pos : ∀ n, 0 < tn n := fun n => by positivity
+  let f : ℕ → V → ENNReal := fun n ξ => ‖F ξ * cexp (-(↑(tn n) : ℂ) * ↑(‖ξ‖ ^ 2))‖ₑ
+  have hf_meas : ∀ n, Measurable (f n) := fun n =>
+    (hF_cont.mul (by fun_prop)).measurable.enorm
+  have hf_liminf : ∀ ξ, liminf (fun n => f n ξ) atTop = ‖F ξ‖ₑ := fun ξ =>
+    (tendsto_mul_cexp_neg_inv_succ_mul_sq_norm (F ξ) ξ).enorm.liminf_eq
+  have hf_bound : ∀ n, ∫⁻ ξ, f n ξ ≤ ENNReal.ofReal c := by
+    intro n
+    have hhn_int : Integrable (fun ξ : V => F ξ * cexp (-(↑(tn n) : ℂ) * ↑(‖ξ‖ ^ 2))) :=
+      (gaussian_cexp_integrable _ (htn_pos n)).bdd_mul hF_cont.aestronglyMeasurable
+        (ae_of_all _ hF_bdd)
+    rw [← ofReal_integral_norm_eq_lintegral_enorm hhn_int]
+    refine ENNReal.ofReal_le_ofReal ?_
+    calc ∫ ξ, ‖F ξ * cexp (-(↑(tn n) : ℂ) * ↑(‖ξ‖ ^ 2))‖
+        = ∫ ξ, RCLike.re (F ξ * cexp (-(↑(tn n) : ℂ) * ↑(‖ξ‖ ^ 2))) :=
+          integral_congr_ae (ae_of_all _ fun ξ =>
+            norm_mul_cexp_neg_mul_sq_norm_eq_re (hF_nonneg ξ).1 (hF_nonneg ξ).2 _ ξ)
+      _ = RCLike.re (∫ ξ, F ξ * cexp (-(↑(tn n) : ℂ) * ↑(‖ξ‖ ^ 2))) := integral_re hhn_int
+      _ ≤ c := hbound _ (htn_pos n)
+  calc ∫⁻ ξ, ‖F ξ‖ₑ
+      = ∫⁻ ξ, liminf (fun n => f n ξ) atTop := by simp_rw [hf_liminf]
+    _ ≤ liminf (fun n => ∫⁻ ξ, f n ξ) atTop := lintegral_liminf_le hf_meas
+    _ ≤ ENNReal.ofReal c := by
+        refine liminf_le_of_le (h := fun b hb => ?_)
+        obtain ⟨n, hn⟩ := hb.exists
+        exact hn.trans (hf_bound n)
+
 /-- The Fourier transform of a Gaussian-regularized PD function is integrable.
     Proof: 𝓕(φ_ε) ≥ 0 (from PD), and for each t > 0 the Parseval/Fubini identity
     gives ∫ (𝓕 φ_ε) * g_t = ∫ φ_ε * (𝓕 g_t), bounded by ‖φ_ε‖∞ * ‖𝓕 g_t‖₁ = (φ 0).re.
@@ -832,148 +918,23 @@ theorem gaussianRegularize_ft_integrable (φ : V → ℂ)
   have hφε_int := gaussianRegularize_integrable φ hpd hcont ε hε
   have hφε_pd := gaussianRegularize_pd φ hpd ε hε
   have hφε_cont : Continuous φ_ε := hcont.mul (by fun_prop)
-  have hft_nonneg := pd_l1_fourier_nonneg φ_ε hφε_pd hφε_int hφε_cont
   -- φ_ε is bounded by (φ 0).re
-  have hφε0 : (φ_ε 0).re = (φ 0).re := by
-    show (gaussianRegularize φ ε 0).re = _; rw [gaussianRegularize_zero]
   have hφε_bound : ∀ x : V, ‖φ_ε x‖ ≤ (φ 0).re := by
-    intro x; rw [← hφε0]; exact hφε_pd.bounded_by_zero x
-  -- 𝓕(φ_ε) is continuous
+    intro x
+    rw [← gaussianRegularize_zero φ ε]
+    exact hφε_pd.bounded_by_zero x
+  -- 𝓕(φ_ε) is continuous and bounded (FT of L¹ function)
   have hft_cont : Continuous (𝓕 φ_ε) := by
     change Continuous (VectorFourier.fourierIntegral Real.fourierChar volume (innerₗ V) φ_ε)
     exact VectorFourier.fourierIntegral_continuous Real.continuous_fourierChar
       continuous_inner hφε_int
-  have hft_meas : AEStronglyMeasurable (𝓕 φ_ε) volume := hft_cont.aestronglyMeasurable
-  -- 𝓕 φ_ε is bounded (FT of L¹ function)
   have hft_bdd : ∀ ξ : V, ‖𝓕 φ_ε ξ‖ ≤ ∫ x, ‖φ_ε x‖ := fun ξ =>
     VectorFourier.norm_fourierIntegral_le_integral_norm 𝐞 volume (innerₗ V) φ_ε ξ
-  -- Key bound: for each t > 0, Re(∫ (𝓕 φ_ε) * g_t) ≤ (φ 0).re
-  -- This is ∫ (𝓕 φ_ε).re * exp(-t‖ξ‖²) by linearity of Re and g_t being real.
-  have hbound : ∀ t : ℝ, 0 < t →
-      (∫ ξ : V, 𝓕 φ_ε ξ * cexp (-(t : ℂ) * ↑(‖ξ‖ ^ 2))).re ≤ (φ 0).re := by
-    intro t ht
-    set g_t := fun ξ : V => cexp (-(t : ℂ) * ↑(‖ξ‖ ^ 2))
-    have hgt_int : Integrable g_t := gaussian_cexp_integrable t ht
-    have hparseval := parseval_l1 φ_ε g_t hφε_int hgt_int
-    -- Re(∫ (𝓕 φ_ε) * g_t) = Re(∫ φ_ε * (𝓕 g_t))
-    rw [hparseval]
-    -- Bound: Re(z) ≤ ‖z‖ ≤ ∫ ‖⋯‖ ≤ (φ 0).re * ∫ ‖𝓕 g_t‖ = (φ 0).re
-    have hft_gt_int : Integrable (𝓕 g_t) := ft_gaussian_integrable t ht
-    have hprod_rhs_int : Integrable (fun x => φ_ε x * 𝓕 g_t x) :=
-      hft_gt_int.bdd_mul hφε_cont.aestronglyMeasurable (ae_of_all _ hφε_bound)
-    calc (∫ x, φ_ε x * 𝓕 g_t x).re
-        ≤ ‖∫ x, φ_ε x * 𝓕 g_t x‖ := Complex.re_le_norm _
-      _ ≤ ∫ x, ‖φ_ε x * 𝓕 g_t x‖ := norm_integral_le_integral_norm _
-      _ ≤ ∫ x, (φ 0).re * ‖𝓕 g_t x‖ := by
-          apply integral_mono hprod_rhs_int.norm (hft_gt_int.norm.const_mul _)
-          intro x; show ‖φ_ε x * 𝓕 g_t x‖ ≤ (φ 0).re * ‖𝓕 g_t x‖
-          rw [norm_mul]
-          exact mul_le_mul_of_nonneg_right (hφε_bound x) (norm_nonneg _)
-      _ = (φ 0).re * ∫ x, ‖𝓕 g_t x‖ := integral_const_mul _ _
-      _ = (φ 0).re * 1 := by rw [integral_norm_ft_gaussian_eq_one t ht]
-      _ = (φ 0).re := mul_one _
-  -- MCT: ∫⁻ ‖𝓕 φ_ε‖₊ ≤ (φ 0).re using monotone convergence
-  -- Define f_n(ξ) = ‖𝓕 φ_ε ξ‖₊ * exp(-‖ξ‖²/(n+1)); this increases to ‖𝓕 φ_ε ξ‖₊
-  have hlintegral_bound : ∫⁻ ξ, ‖𝓕 φ_ε ξ‖₊ ≤ ENNReal.ofReal (φ 0).re := by
-    -- Fatou's lemma with f_n(ξ) = ‖(𝓕 φ_ε ξ) * cexp(-‖ξ‖²/(n+1))‖ₑ
-    -- These tend to ‖𝓕 φ_ε ξ‖ₑ pointwise and each has bounded integral
-    -- Helper: cexp of a real argument is real
-    have cexp_arg_real : ∀ (t : ℝ) (ξ : V),
-        -(↑t : ℂ) * ↑(‖ξ‖ ^ 2) = ↑(-t * ‖ξ‖ ^ 2) := by
-      intro t ξ; push_cast; ring
-    -- Helper: cexp of a real argument has zero imaginary part
-    have cexp_im_zero : ∀ (t : ℝ) (ξ : V),
-        (cexp (-(↑t : ℂ) * ↑(‖ξ‖ ^ 2))).im = 0 := by
-      intro t ξ; rw [cexp_arg_real, ← Complex.ofReal_exp]; exact Complex.ofReal_im _
-    -- Helper: cexp of a negative real argument has nonneg real part
-    have cexp_re_nonneg : ∀ (t : ℝ) (ξ : V),
-        0 ≤ (cexp (-(↑t : ℂ) * ↑(‖ξ‖ ^ 2))).re := by
-      intro t ξ
-      rw [show -(↑t : ℂ) * ↑(‖ξ‖ ^ 2) = ↑(-t * ‖ξ‖ ^ 2) from cexp_arg_real t ξ,
-        ← Complex.ofReal_exp, Complex.ofReal_re]
-      exact Real.exp_nonneg _
-    -- For each n, define h_n and its properties
-    set tn : ℕ → ℝ := fun n => 1 / ((n : ℝ) + 1)
-    have htn_pos : ∀ n, 0 < tn n := fun n => by positivity
-    -- h_n(ξ) = 𝓕 φ_ε ξ * cexp(-(tn n)·‖ξ‖²)
-    -- f_n(ξ) = ‖h_n(ξ)‖ₑ
-    let f : ℕ → V → ENNReal := fun n ξ =>
-      ‖𝓕 φ_ε ξ * cexp (-(↑(tn n) : ℂ) * ↑(‖ξ‖ ^ 2))‖ₑ
-    -- Measurability: each h_n is continuous
-    have hcexp_cont : ∀ n, Continuous fun ξ : V =>
-        cexp (-(↑(tn n) : ℂ) * ↑(‖ξ‖ ^ 2)) := by
-      intro n
-      apply Continuous.cexp
-      exact (continuous_const).mul (Complex.continuous_ofReal.comp (continuous_norm.pow 2))
-    have hf_meas : ∀ n, Measurable (f n) := by
-      intro n; exact (hft_cont.mul (hcexp_cont n)).measurable.enorm
-    -- Tendsto: h_n(ξ) → 𝓕 φ_ε(ξ) as cexp → 1, so ‖h_n‖ₑ → ‖𝓕 φ_ε‖ₑ
-    have hf_tendsto : ∀ ξ, Tendsto (fun n => f n ξ) atTop
-        (𝓝 ((‖𝓕 φ_ε ξ‖₊ : ENNReal))) := by
-      intro ξ
-      apply (Filter.Tendsto.enorm (a := 𝓕 φ_ε ξ) _).congr (fun n => rfl)
-      show Tendsto (fun n => 𝓕 φ_ε ξ * cexp (-(↑(tn n) : ℂ) * ↑(‖ξ‖ ^ 2)))
-        atTop (𝓝 (𝓕 φ_ε ξ))
-      conv_rhs => rw [show 𝓕 φ_ε ξ = 𝓕 φ_ε ξ * 1 from (mul_one _).symm]
-      apply Filter.Tendsto.const_mul
-      rw [show (1 : ℂ) = cexp 0 from Complex.exp_zero.symm]
-      apply Complex.continuous_exp.continuousAt.tendsto.comp
-      show Tendsto (fun n => -(↑(tn n) : ℂ) * ↑(‖ξ‖ ^ 2)) atTop (𝓝 0)
-      rw [show (0 : ℂ) = -(0 : ℂ) * ↑(‖ξ‖ ^ 2) from by simp]
-      apply Filter.Tendsto.mul_const
-      apply Filter.Tendsto.neg
-      rw [show (0 : ℂ) = (↑(0 : ℝ) : ℂ) from by simp]
-      exact Complex.continuous_ofReal.continuousAt.tendsto.comp
-        (show Tendsto tn atTop (𝓝 0) from by
-          simp only [tn]
-          have h := (tendsto_const_div_atTop_nhds_zero_nat (1 : ℝ)).comp
-            (tendsto_add_atTop_nat 1)
-          simp only [Function.comp_def, Nat.cast_add, Nat.cast_one] at h
-          exact h)
-    have hf_liminf : ∀ ξ, liminf (fun n => f n ξ) atTop = (‖𝓕 φ_ε ξ‖₊ : ENNReal) :=
-      fun ξ => (hf_tendsto ξ).liminf_eq
-    -- Bound: for each n, ∫⁻ f_n ≤ ENNReal.ofReal (φ 0).re
-    have hf_bound : ∀ n, ∫⁻ ξ, f n ξ ≤ ENNReal.ofReal (φ 0).re := by
-      intro n
-      -- h_n is integrable (bounded FT × integrable Gaussian)
-      have hhn_int : Integrable (fun ξ : V =>
-          𝓕 φ_ε ξ * cexp (-(↑(tn n) : ℂ) * ↑(‖ξ‖ ^ 2))) :=
-        (gaussian_cexp_integrable _ (htn_pos n)).bdd_mul hft_cont.aestronglyMeasurable
-          (ae_of_all _ hft_bdd)
-      -- Convert ∫⁻ ‖h_n‖ₑ to ENNReal.ofReal (∫ ‖h_n‖)
-      rw [← ofReal_integral_norm_eq_lintegral_enorm hhn_int]
-      apply ENNReal.ofReal_le_ofReal
-      -- Key: ‖h_n(ξ)‖ = (h_n(ξ)).re since h_n is nonneg real-valued
-      -- Then ∫ ‖h_n‖ = ∫ h_n.re = (∫ h_n).re ≤ (φ 0).re
-      have hnorm_eq_re : ∀ ξ : V,
-          ‖𝓕 φ_ε ξ * cexp (-(↑(tn n) : ℂ) * ↑(‖ξ‖ ^ 2))‖ =
-          (𝓕 φ_ε ξ * cexp (-(↑(tn n) : ℂ) * ↑(‖ξ‖ ^ 2))).re := by
-        intro ξ
-        obtain ⟨hre, him⟩ := hft_nonneg ξ
-        have hprod_im : (𝓕 φ_ε ξ * cexp (-(↑(tn n) : ℂ) * ↑(‖ξ‖ ^ 2))).im = 0 := by
-          rw [Complex.mul_im, him, cexp_im_zero]; ring
-        have hprod_re_nn : 0 ≤ (𝓕 φ_ε ξ * cexp (-(↑(tn n) : ℂ) * ↑(‖ξ‖ ^ 2))).re := by
-          rw [Complex.mul_re, him, cexp_im_zero]
-          simp only [mul_zero, sub_zero]
-          exact mul_nonneg hre (cexp_re_nonneg _ _)
-        rw [Complex.norm_eq_sqrt_sq_add_sq, hprod_im, sq (0 : ℝ), mul_zero, add_zero,
-          Real.sqrt_sq hprod_re_nn]
-      calc ∫ ξ, ‖𝓕 φ_ε ξ * cexp (-(↑(tn n) : ℂ) * ↑(‖ξ‖ ^ 2))‖
-          = ∫ ξ, (𝓕 φ_ε ξ * cexp (-(↑(tn n) : ℂ) * ↑(‖ξ‖ ^ 2))).re :=
-            integral_congr_ae (ae_of_all _ hnorm_eq_re)
-        _ = RCLike.re (∫ ξ, 𝓕 φ_ε ξ * cexp (-(↑(tn n) : ℂ) * ↑(‖ξ‖ ^ 2))) :=
-            integral_re hhn_int
-        _ = (∫ ξ, 𝓕 φ_ε ξ * cexp (-(↑(tn n) : ℂ) * ↑(‖ξ‖ ^ 2))).re := rfl
-        _ ≤ (φ 0).re := hbound _ (htn_pos n)
-    -- Combine via Fatou's lemma
-    calc ∫⁻ ξ, (‖𝓕 φ_ε ξ‖₊ : ENNReal)
-        = ∫⁻ ξ, liminf (fun n => f n ξ) atTop := by simp_rw [hf_liminf]
-      _ ≤ liminf (fun n => ∫⁻ ξ, f n ξ) atTop := lintegral_liminf_le hf_meas
-      _ ≤ ENNReal.ofReal (φ 0).re := by
-          apply liminf_le_of_le (h := fun b hb => ?_)
-          obtain ⟨n, hn⟩ := hb.exists
-          exact hn.trans (hf_bound n)
-  exact ⟨hft_meas, hlintegral_bound.trans_lt ENNReal.ofReal_lt_top⟩
+  have hlintegral_bound : ∫⁻ ξ, ‖𝓕 φ_ε ξ‖ₑ ≤ ENNReal.ofReal (φ 0).re :=
+    lintegral_enorm_le_of_re_integral_mul_gaussian_le hft_cont hft_bdd
+      (pd_l1_fourier_nonneg φ_ε hφε_pd hφε_int hφε_cont)
+      (fun _ ht => re_integral_fourier_mul_gaussian_le hφε_int hφε_cont hφε_bound ht)
+  exact ⟨hft_cont.aestronglyMeasurable, hlintegral_bound.trans_lt ENNReal.ofReal_lt_top⟩
 
 /-- 1 - exp(-x) ≤ x for x ≥ 0. From Mathlib: 1 - x ≤ exp(-x) rearranged. -/
 private lemma one_sub_exp_neg_le {x : ℝ} (_hx : 0 ≤ x) : 1 - Real.exp (-x) ≤ x := by
@@ -1064,7 +1025,66 @@ private lemma charFun_measure_inner_bound (φ : V → ℂ)
         field_simp
         ring
 
-set_option maxHeartbeats 800000 in
+omit [InnerProductSpace ℝ V] [FiniteDimensional ℝ V] [MeasurableSpace V] [BorelSpace V] in
+/-- Continuity of `φ` at `0` with `φ 0 = 1`, in the form used by the tightness bound. -/
+private lemma exists_pos_forall_norm_lt_norm_one_sub_lt (φ : V → ℂ) (hcont : Continuous φ)
+    (hnorm : φ 0 = 1) {η' : ℝ} (hη' : 0 < η') :
+    ∃ ξ > 0, ∀ v : V, ‖v‖ < ξ → ‖(1 : ℂ) - φ v‖ < η' := by
+  obtain ⟨ξ, hξ, hball⟩ := Metric.continuousAt_iff.mp hcont.continuousAt η' hη'
+  refine ⟨ξ, hξ, fun v hv => ?_⟩
+  have := hball (x := v) (by rwa [dist_zero_right])
+  rwa [hnorm, Complex.dist_eq, norm_sub_rev] at this
+
+/-- For `r ≥ 2‖y‖/η + 1`, `2‖y‖/r < η`. -/
+private lemma two_mul_mul_inv_lt {y η r : ℝ} (hη : 0 < η) (hr_pos : 0 < r)
+    (hR1 : 2 * y / η + 1 ≤ r) : 2 * y * r⁻¹ < η := by
+  have h2 : 2 * y / η < r := by linarith
+  rw [div_lt_iff₀ hη] at h2
+  rw [mul_inv_lt_iff₀ hr_pos]
+  linarith
+
+/-- For `r ≥ √(16 y²/δ) + 1`, `8 y² / r² < δ / 2`. -/
+private lemma eight_mul_sq_mul_inv_sq_lt {y δ r : ℝ} (hδ_pos : 0 < δ) (hr_pos : 0 < r)
+    (hR2 : Real.sqrt (16 * y ^ 2 / δ) + 1 ≤ r) : 8 * y ^ 2 * r⁻¹ ^ 2 < δ / 2 := by
+  have hsqrt_lt : Real.sqrt (16 * y ^ 2 / δ) < r := by linarith
+  have hr_sq : 16 * y ^ 2 / δ < r ^ 2 :=
+    calc 16 * y ^ 2 / δ = Real.sqrt (16 * y ^ 2 / δ) ^ 2 := (Real.sq_sqrt (by positivity)).symm
+      _ < r ^ 2 := pow_lt_pow_left₀ hsqrt_lt (Real.sqrt_nonneg _) two_ne_zero
+  rw [inv_pow, mul_inv_lt_iff₀ (pow_pos hr_pos 2)]
+  rw [div_lt_iff₀ hδ_pos] at hr_sq
+  linarith
+
+omit [FiniteDimensional ℝ V] in
+/-- The tail bound for one measure of the regularized family: if `‖1 - φ v‖ < δ/4` for
+    `‖v‖ < η`, `2‖y‖/r < η` and `8‖y‖²/r² < δ/2`, then `μ {r < |⟪y, x⟫|} ≤ δ`. -/
+private lemma measure_lt_abs_inner_le_of_charFun_eq_gaussianRegularize (φ : V → ℂ)
+    (hpd : IsPositiveDefinite φ) (hnorm : φ 0 = 1)
+    {μ : Measure V} [IsProbabilityMeasure μ] {ε : ℝ} (hε : 0 < ε) (hε1 : ε ≤ 1)
+    (hcf : ∀ ξ, charFun μ ξ = gaussianRegularize φ ε ξ)
+    {y : V} {δ η r : ℝ} (hδ_pos : 0 < δ) (hr_pos : 0 < r)
+    (hη_bound : ∀ v : V, ‖v‖ < η → ‖(1 : ℂ) - φ v‖ < δ / 4)
+    (hsmall : 2 * ‖y‖ * r⁻¹ < η) (hsmall2 : 8 * ‖y‖ ^ 2 * r⁻¹ ^ 2 < δ / 2) :
+    μ {x | r < ‖⟪y, x⟫_ℝ‖} ≤ ENNReal.ofReal δ := by
+  have hset_eq : {x : V | r < ‖⟪y, x⟫_ℝ‖} = {x | r < |⟪y, x⟫_ℝ|} := by
+    simp only [Real.norm_eq_abs]
+  rw [hset_eq]
+  have hCval : ∀ t : ℝ, t ∈ Set.uIoc (-(2 * r⁻¹)) (2 * r⁻¹) →
+      ‖(1 : ℂ) - φ (t • y)‖ ≤ δ / 4 := by
+    intro t ht
+    have hle : -(2 * r⁻¹) ≤ 2 * r⁻¹ := by linarith [inv_pos.mpr hr_pos]
+    rw [Set.uIoc_of_le hle] at ht
+    have h_abs : |t| ≤ 2 * r⁻¹ := abs_le.mpr ⟨by linarith [ht.1.le], ht.2⟩
+    refine (hη_bound _ ?_).le
+    rw [norm_smul, Real.norm_eq_abs]
+    calc |t| * ‖y‖ ≤ 2 * r⁻¹ * ‖y‖ := mul_le_mul_of_nonneg_right h_abs (norm_nonneg _)
+      _ = 2 * ‖y‖ * r⁻¹ := by ring
+      _ < η := hsmall
+  have hreal_bound := charFun_measure_inner_bound φ hpd hnorm hε hε1 hcf hr_pos
+    (by positivity : (0 : ℝ) ≤ δ / 4) hCval
+  rw [← ofReal_measureReal (measure_ne_top μ _)]
+  refine ENNReal.ofReal_le_ofReal ?_
+  linarith
+
 /-- The family of measures constructed from Gaussian regularization is tight.
     For each ε > 0, μ_ε is the probability measure with charFun(μ_ε) = φ_ε.
     The tightness bound follows from: for any probability measure μ,
@@ -1078,105 +1098,30 @@ theorem gaussianRegularize_measures_tight (φ : V → ℂ)
     IsTightMeasureSet
       {(μ : Measure V) | ∃ ε, 0 < ε ∧ ε ≤ 1 ∧ ∃ (_ : IsProbabilityMeasure μ),
         ∀ ξ, charFun μ ξ = gaussianRegularize φ ε ξ} := by
-  set S := {(μ : Measure V) | ∃ ε, 0 < ε ∧ ε ≤ 1 ∧ ∃ (_ : IsProbabilityMeasure μ),
-    ∀ ξ, charFun μ ξ = gaussianRegularize φ ε ξ}
   -- Use the inner product criterion for tightness
   apply isTightMeasureSet_of_inner_tendsto (𝕜 := ℝ)
   intro y
-  -- Need: Tendsto (fun r ↦ ⨆ μ ∈ S, μ {x | r < ‖⟪y, x⟫_ℝ‖}) atTop (𝓝 0)
   -- Show via tendsto_order: for all a > 0, eventually the iSup < a
   refine tendsto_order.mpr ⟨fun a ha => absurd ha (not_lt.mpr zero_le), fun a ha => ?_⟩
-  -- Given a > 0 in ENNReal, need: ∀ᶠ r in atTop, ⨆ μ ∈ S, μ {x | r < ‖⟪y,x⟫_ℝ‖} < a
-  -- Step 1: Get a real δ > 0 with ENNReal.ofReal δ < a
-  obtain ⟨δ, hδ_pos, hδ_lt⟩ : ∃ δ : ℝ, 0 < δ ∧ ENNReal.ofReal δ < a := by
-    by_cases ha_top : a = ⊤
-    · exact ⟨1, one_pos, ha_top ▸ ENNReal.ofReal_lt_top⟩
-    · have ha_real := ENNReal.toReal_pos ha.ne' ha_top
-      refine ⟨a.toReal / 2, by positivity, ?_⟩
-      calc ENNReal.ofReal (a.toReal / 2)
-          < ENNReal.ofReal a.toReal := (ENNReal.ofReal_lt_ofReal_iff ha_real).mpr (by linarith)
-        _ = a := ENNReal.ofReal_toReal ha_top
-  -- Step 2: By continuity of φ at 0 with φ(0) = 1, get η > 0 with
-  --   ‖v‖ < η → ‖1 - φ v‖ < δ/4
-  have hcont0 : ∀ η' > (0 : ℝ), ∃ ξ > 0, ∀ v : V, ‖v‖ < ξ → ‖(1:ℂ) - φ v‖ < η' := by
-    intro η' hη'
-    have h1 : ∃ ξ > 0, ∀ v : V, dist v 0 < ξ → dist (φ v) (φ 0) < η' :=
-      Metric.continuousAt_iff.mp hcont.continuousAt η' hη'
-    obtain ⟨ξ, hξ, hball⟩ := h1
-    refine ⟨ξ, hξ, fun v hv => ?_⟩
-    have := hball v (by rwa [dist_zero_right])
-    rwa [hnorm, Complex.dist_eq, norm_sub_rev] at this
-  obtain ⟨η, hη, hη_bound⟩ := hcont0 (δ / 4) (by positivity)
-  -- Step 3: Choose R large enough
-  -- Need: 2‖y‖/r < η (so |t|≤2/r gives ‖t•y‖ < η)
-  -- Need: 8‖y‖²/r² < δ/2
-  set R : ℝ := max (2 * ‖y‖ / η + 1) (max (Real.sqrt (16 * ‖y‖ ^ 2 / δ) + 1) 1)
-  refine Filter.eventually_atTop.mpr ⟨R, fun r hr => ?_⟩
-  -- Step 4: Bound the iSup
-  -- For each μ ∈ S: μ {x | r < ‖⟪y,x⟫_ℝ‖} < a
-  -- Note: ‖⟪y,x⟫_ℝ‖ = |⟪y,x⟫_ℝ| for real inner product
-  have hr_pos : 0 < r := lt_of_lt_of_le one_pos (le_max_right _ _ |>.trans (le_max_right _ _) |>.trans hr)
-  -- For r ≥ R: 2‖y‖/r < η
-  have hsmall : 2 * ‖y‖ * r⁻¹ < η := by
-    have hR1 : 2 * ‖y‖ / η + 1 ≤ r := (le_max_left _ _).trans hr
-    -- 2‖y‖ < η * r since 2‖y‖/η + 1 ≤ r and η > 0
-    have h1 : 2 * ‖y‖ < η * r := by
-      have h2 : 2 * ‖y‖ / η < r := by linarith
-      rw [div_lt_iff₀ hη] at h2; linarith
-    rwa [mul_inv_lt_iff₀ hr_pos]
-  -- For r ≥ R: 8‖y‖²/r² < δ/2
-  have hsmall2 : 8 * ‖y‖ ^ 2 * r⁻¹ ^ 2 < δ / 2 := by
-    have hR2 : Real.sqrt (16 * ‖y‖ ^ 2 / δ) + 1 ≤ r :=
-      (le_max_left _ _ |>.trans (le_max_right _ _)).trans hr
-    -- r² > 16‖y‖²/δ since r > sqrt(16‖y‖²/δ)
-    have hsqrt_le : Real.sqrt (16 * ‖y‖ ^ 2 / δ) < r := by linarith
-    have hr_sq : 16 * ‖y‖ ^ 2 / δ < r ^ 2 := by
-      calc 16 * ‖y‖ ^ 2 / δ
-          ≤ Real.sqrt (16 * ‖y‖ ^ 2 / δ) ^ 2 :=
-            le_of_eq (Real.sq_sqrt (by positivity)).symm
-        _ < r ^ 2 := by
-            exact pow_lt_pow_left₀ hsqrt_le (Real.sqrt_nonneg _) (by norm_num)
-    rw [inv_pow, mul_inv_lt_iff₀ (sq_pos_of_pos hr_pos)]
-    -- hr_sq: 16 * ‖y‖² / δ < r², i.e. 16 * ‖y‖² < δ * r²
-    rw [div_lt_iff₀ hδ_pos] at hr_sq
-    linarith
-  -- Bound for each μ ∈ S
-  have hmu_bound : ∀ μ ∈ S, μ {x | r < ‖⟪y, x⟫_ℝ‖} ≤ ENNReal.ofReal δ := by
-    intro μ hμS
-    obtain ⟨ε, hε, hε1, hprob, hcf⟩ := hμS
-    haveI := hprob
-    -- Convert ‖⟪y,x⟫_ℝ‖ = |⟪y,x⟫_ℝ| for real scalars
-    have hset_eq : {x : V | r < ‖⟪y, x⟫_ℝ‖} = {x | r < |⟪y, x⟫_ℝ|} := by
-      ext x; simp [Real.norm_eq_abs]
-    rw [hset_eq]
-    -- Apply the key bound
-    have hCval : ∀ t : ℝ, t ∈ Set.uIoc (-(2 * r⁻¹)) (2 * r⁻¹) →
-        ‖(1 : ℂ) - φ (t • y)‖ ≤ δ / 4 := by
-      intro t ht
-      apply le_of_lt
-      apply hη_bound
-      rw [norm_smul, Real.norm_eq_abs]
-      calc |t| * ‖y‖ ≤ 2 * r⁻¹ * ‖y‖ := by
-            gcongr
-            -- t ∈ uIoc (-(2*r⁻¹)) (2*r⁻¹) implies |t| ≤ 2*r⁻¹
-            have hle : -(2 * r⁻¹) ≤ 2 * r⁻¹ := by linarith [inv_pos.mpr hr_pos]
-            rw [Set.uIoc_of_le hle] at ht
-            exact abs_le.mpr ⟨by linarith [ht.1.le], ht.2⟩
-        _ = 2 * ‖y‖ * r⁻¹ := by ring
-        _ < η := hsmall
-    have hreal_bound := charFun_measure_inner_bound φ hpd hnorm hε hε1 hcf hr_pos
-      (by positivity : (0:ℝ) ≤ δ/4) hCval
-    -- μ.real {r < |⟪y,x⟫|} ≤ 2*(δ/4) + 8‖y‖²/r² = δ/2 + 8‖y‖²/r² < δ
-    -- Convert from μ.real to μ (ENNReal)
-    rw [show μ {x | r < |⟪y, x⟫_ℝ|} = ENNReal.ofReal (μ.real {x | r < |⟪y, x⟫_ℝ|}) from by
-      rw [Measure.real, ENNReal.ofReal_toReal]
-      exact measure_ne_top μ _]
-    apply ENNReal.ofReal_le_ofReal
-    linarith
-  -- Step 5: Conclude iSup ≤ ENNReal.ofReal δ < a
-  calc ⨆ μ ∈ S, μ {x | r < ‖⟪y, x⟫_ℝ‖}
-      ≤ ENNReal.ofReal δ := iSup₂_le hmu_bound
-    _ < a := hδ_lt
+  -- Step 1: a real δ > 0 with ENNReal.ofReal δ < a
+  obtain ⟨δ, -, hδ_lt0, hδ_lt⟩ := ENNReal.lt_iff_exists_real_btwn.mp ha
+  have hδ_pos : 0 < δ := ENNReal.ofReal_pos.mp hδ_lt0
+  -- Step 2: η > 0 with ‖v‖ < η → ‖1 - φ v‖ < δ/4
+  obtain ⟨η, hη, hη_bound⟩ :=
+    exists_pos_forall_norm_lt_norm_one_sub_lt φ hcont hnorm (by positivity : 0 < δ / 4)
+  -- Step 3: for r ≥ R, 2‖y‖/r < η and 8‖y‖²/r² < δ/2
+  refine Filter.eventually_atTop.mpr
+    ⟨max (2 * ‖y‖ / η + 1) (max (Real.sqrt (16 * ‖y‖ ^ 2 / δ) + 1) 1), fun r hr => ?_⟩
+  have hr_pos : 0 < r :=
+    lt_of_lt_of_le one_pos ((le_max_right _ _).trans (le_max_right _ _) |>.trans hr)
+  have hsmall := two_mul_mul_inv_lt hη hr_pos ((le_max_left _ _).trans hr)
+  have hsmall2 := eight_mul_sq_mul_inv_sq_lt hδ_pos hr_pos
+    (((le_max_left _ _).trans (le_max_right _ _)).trans hr)
+  -- Step 4: each measure of the family, then the supremum
+  refine lt_of_le_of_lt (iSup₂_le fun μ hμ => ?_) hδ_lt
+  obtain ⟨ε, hε, hε1, hprob, hcf⟩ := hμ
+  exact measure_lt_abs_inner_le_of_charFun_eq_gaussianRegularize φ hpd hnorm hε hε1 hcf
+    hδ_pos hr_pos hη_bound hsmall hsmall2
 
 /-! ## Phase 5: Uniqueness (from Mathlib)
 
@@ -1185,7 +1130,76 @@ the measure uniquely. -/
 
 /-! ## Main Theorem -/
 
-set_option maxHeartbeats 400000 in
+/-- `1/(f n + 1) → 0⁺` along a strictly increasing `f : ℕ → ℕ`. -/
+private lemma tendsto_one_div_succ_comp_nhdsGT_zero {f : ℕ → ℕ} (hf : StrictMono f) :
+    Tendsto (fun n => (1 : ℝ) / (↑(f n) + 1)) atTop (𝓝[>] 0) := by
+  refine tendsto_nhdsWithin_of_tendsto_nhds_of_eventually_within _ ?_
+    (Eventually.of_forall fun n => Set.mem_Ioi.mpr (by positivity))
+  have hfn1 : Tendsto (fun n => (↑(f n) : ℝ) + 1) atTop atTop :=
+    tendsto_atTop_add_const_right atTop 1
+      (tendsto_natCast_atTop_atTop.comp hf.tendsto_atTop)
+  simp_rw [one_div]
+  exact tendsto_inv_atTop_zero.comp hfn1
+
+omit [FiniteDimensional ℝ V] in
+/-- The characteristic function at `ξ` passes to weak limits of probability measures. -/
+private lemma tendsto_charFun_of_tendsto {μs : ℕ → ProbabilityMeasure V}
+    {μ : ProbabilityMeasure V} (hconv : Tendsto μs atTop (𝓝 μ)) (ξ : V) :
+    Tendsto (fun n => charFun (μs n : Measure V) ξ) atTop (𝓝 (charFun (μ : Measure V) ξ)) := by
+  let g_ξ : BoundedContinuousFunction V ℂ := BoundedContinuousFunction.ofNormedAddCommGroup
+    (fun x => cexp (↑⟪x, ξ⟫_ℝ * I)) (by fun_prop) 1
+    (fun x => by simp [Complex.norm_exp_ofReal_mul_I])
+  have hweak := (ProbabilityMeasure.tendsto_iff_forall_integral_rclike_tendsto ℂ).mp hconv g_ξ
+  have hg : ∀ ν : Measure V, ∫ x, g_ξ x ∂ν = charFun ν ξ := fun ν => by
+    simp [charFun_apply, g_ξ]
+  simpa only [hg] using hweak
+
+/-- The sequence `μ_n` with `charFun μ_n = gaussianRegularize φ (1/(n+1))` lies in the tight
+    family of `gaussianRegularize_measures_tight`, so its range has compact closure. -/
+private lemma isCompact_closure_range_of_charFun_eq_gaussianRegularize (φ : V → ℂ)
+    (hpd : IsPositiveDefinite φ) (hcont : Continuous φ) (hnorm : φ 0 = 1)
+    {μ_seq : ℕ → ProbabilityMeasure V}
+    (hμ_seq : ∀ n ξ, charFun (μ_seq n : Measure V) ξ = gaussianRegularize φ (1 / (↑n + 1)) ξ) :
+    IsCompact (closure (Set.range μ_seq)) := by
+  refine isCompact_closure_of_isTightMeasureSet
+    ((gaussianRegularize_measures_tight φ hpd hcont hnorm).subset ?_)
+  rintro μ ⟨ν, ⟨n, rfl⟩, rfl⟩
+  have heps_le : (1 : ℝ) / ((n : ℝ) + 1) ≤ 1 := by
+    rw [div_le_one₀ (by positivity)]
+    linarith [n.cast_nonneg (α := ℝ)]
+  exact ⟨1 / (↑n + 1), by positivity, heps_le, (μ_seq n).prop, hμ_seq n⟩
+
+/-- **Existence in Bochner's theorem.** A continuous positive-definite `φ` with `φ 0 = 1` is the
+    characteristic function of a probability measure: Gaussian regularization, tightness and
+    Prokhorov's theorem.
+    - Phase 2: `φ_ε(x) = φ(x) · exp(-ε‖x‖²)` is PD (`gaussianRegularize_pd`), integrable
+      (`gaussianRegularize_integrable`), with `φ_ε(0) = 1` (`gaussianRegularize_zero`).
+    - Phase 3: `pd_l1_fourier_nonneg` gives `φ̂_ε ≥ 0`, and `dμ_ε = φ̂_ε dλ` is a probability
+      measure with `charFun(μ_ε) = φ_ε` (`measure_of_pd_l1`).
+    - Phase 4: the family is tight (`gaussianRegularize_measures_tight`), Prokhorov gives a weakly
+      convergent subsequence, and `charFun(μ)(ξ) = lim φ_{ε_k}(ξ) = φ(ξ)`. -/
+theorem exists_probabilityMeasure_charFun_eq_of_isPositiveDefinite (φ : V → ℂ)
+    (hcont : Continuous φ) (hpd : IsPositiveDefinite φ) (hnorm : φ 0 = 1) :
+    ∃ μ : ProbabilityMeasure V, ∀ ξ, MeasureTheory.charFun (μ : Measure V) ξ = φ ξ := by
+  -- Step 1: for each n, μ_n with charFun(μ_n) = gaussianRegularize φ (1/(n+1))
+  have hmu_seq : ∀ n : ℕ, ∃ μ : ProbabilityMeasure V,
+      ∀ ξ, charFun (μ : Measure V) ξ = gaussianRegularize φ (1 / (↑n + 1)) ξ := fun n =>
+    have hε : (0 : ℝ) < 1 / (↑n + 1) := by positivity
+    measure_of_pd_l1 (gaussianRegularize φ _) (gaussianRegularize_pd φ hpd _ hε)
+      (gaussianRegularize_integrable φ hpd hcont _ hε) (hcont.mul (by fun_prop))
+      (by rw [gaussianRegularize_zero]; exact hnorm)
+      (gaussianRegularize_ft_integrable φ hpd hcont _ hε)
+  choose μ_seq hμ_seq using hmu_seq
+  -- Step 2: Prokhorov extracts a weakly convergent subsequence
+  have hcompact :=
+    isCompact_closure_range_of_charFun_eq_gaussianRegularize φ hpd hcont hnorm hμ_seq
+  obtain ⟨μ, _, f, hf_strict, hf_conv⟩ :=
+    hcompact.tendsto_subseq (fun n => subset_closure (Set.mem_range_self n))
+  -- Step 3: charFun(μ) = φ, by uniqueness of limits
+  refine ⟨μ, fun ξ => tendsto_nhds_unique (tendsto_charFun_of_tendsto hf_conv ξ) ?_⟩
+  simpa only [Function.comp_def, hμ_seq] using
+    (gaussianRegularize_tendsto φ ξ).comp (tendsto_one_div_succ_comp_nhdsGT_zero hf_strict)
+
 /-- **Bochner's Theorem.** A continuous positive-definite function φ : V → ℂ
     with φ(0) = 1 on a finite-dimensional real inner product space is the
     characteristic function of a unique probability measure on V.
@@ -1197,104 +1211,7 @@ theorem bochner_theorem (φ : V → ℂ)
     (hcont : Continuous φ) (hpd : IsPositiveDefinite φ) (hnorm : φ 0 = 1) :
     ∃! μ : ProbabilityMeasure V,
       ∀ ξ, MeasureTheory.charFun (μ : Measure V) ξ = φ ξ := by
-  -- Existence: Gaussian regularization + tightness + Prokhorov
-  --
-  -- Phase 2: Define φ_ε(x) = φ(x) · exp(-ε‖x‖²)
-  --   - gaussianRegularize_pd: φ_ε is PD
-  --   - gaussianRegularize_integrable: φ_ε ∈ L¹
-  --   - gaussianRegularize_zero + hnorm: φ_ε(0) = 1
-  --
-  -- Phase 3: Apply pd_l1_fourier_nonneg to get φ̂_ε ≥ 0.
-  --   Define dμ_ε = φ̂_ε dλ (probability measure since ∫ φ̂_ε = 1).
-  --   By Fourier inversion: charFun(μ_ε) = φ_ε.
-  --
-  -- Phase 4: charFun(μ_ε) = φ_ε → φ pointwise (gaussianRegularize_tendsto).
-  --   Tightness of {μ_ε} via tightness_from_charfun + continuity of φ at 0.
-  --   Prokhorov → weakly convergent subsequence μ_{ε_k} → μ.
-  --   charFun(μ)(ξ) = lim charFun(μ_{ε_k})(ξ) = lim φ_{ε_k}(ξ) = φ(ξ).
-  have hex : ∃ μ : ProbabilityMeasure V,
-      ∀ ξ, MeasureTheory.charFun (μ : Measure V) ξ = φ ξ := by
-    -- Step 1: For each ε > 0, construct μ_ε : ProbabilityMeasure V
-    -- with charFun(μ_ε) = gaussianRegularize φ ε
-    have hmu_eps : ∀ ε > 0, ∃ μ_ε : ProbabilityMeasure V,
-        ∀ ξ, charFun (μ_ε : Measure V) ξ = gaussianRegularize φ ε ξ := by
-      intro ε hε
-      exact measure_of_pd_l1 (gaussianRegularize φ ε)
-        (gaussianRegularize_pd φ hpd ε hε)
-        (gaussianRegularize_integrable φ hpd hcont ε hε)
-        (hcont.mul (by fun_prop))
-        (by rw [gaussianRegularize_zero]; exact hnorm)
-        (gaussianRegularize_ft_integrable φ hpd hcont ε hε)
-    -- Step 2: Choose a specific family μ_n = μ_{1/(n+1)} using Choice
-    have hmu_seq : ∀ n : ℕ, ∃ μ : ProbabilityMeasure V,
-        ∀ ξ, charFun (μ : Measure V) ξ = gaussianRegularize φ (1 / (↑n + 1)) ξ := by
-      intro n
-      exact hmu_eps (1 / (↑n + 1)) (by positivity)
-    choose μ_seq hμ_seq using hmu_seq
-    -- Step 3: The set of measures is tight (from axiom)
-    have htight := gaussianRegularize_measures_tight φ hpd hcont hnorm
-    -- Step 4: The closure of {μ_seq n} is compact by Prokhorov
-    set S : Set (ProbabilityMeasure V) := Set.range μ_seq with hS_def
-    have hS_tight : IsTightMeasureSet
-        {((μ : ProbabilityMeasure V) : Measure V) | μ ∈ S} := by
-      apply IsTightMeasureSet.subset htight
-      rintro μ ⟨ν, hνS, rfl⟩
-      obtain ⟨n, rfl⟩ := hνS
-      have heps_le : (1 : ℝ) / ((n : ℝ) + 1) ≤ 1 := by
-        have h1 : (0 : ℝ) < (n : ℝ) + 1 := by positivity
-        rw [div_le_one₀ h1]
-        linarith [n.cast_nonneg (α := ℝ)]
-      exact ⟨1 / (↑n + 1), by positivity, heps_le, (μ_seq n).prop, hμ_seq n⟩
-    have hcompact : IsCompact (closure S) :=
-      isCompact_closure_of_isTightMeasureSet hS_tight
-    -- Step 5: Extract a convergent subsequence
-    have hseq_in : ∀ n, μ_seq n ∈ closure S :=
-      fun n => subset_closure (Set.mem_range_self n)
-    obtain ⟨μ, _, f, hf_strict, hf_conv⟩ :=
-      hcompact.tendsto_subseq hseq_in
-    -- Step 6: charFun(μ) = φ, transferring through the weak limit
-    refine ⟨μ, fun ξ => ?_⟩
-    -- The function x ↦ cexp(⟪x,ξ⟫ * I) is bounded continuous
-    set g_ξ : BoundedContinuousFunction V ℂ := BoundedContinuousFunction.ofNormedAddCommGroup
-      (fun x => cexp (↑⟪x, ξ⟫_ℝ * I)) (by fun_prop) 1
-      (fun x => by simp [Complex.norm_exp_ofReal_mul_I]) with hg_ξ_def
-    -- Weak convergence: ∫ g_ξ ∂(μ_seq (f n)) → ∫ g_ξ ∂μ
-    have hweak := (ProbabilityMeasure.tendsto_iff_forall_integral_rclike_tendsto ℂ).mp
-      hf_conv g_ξ
-    -- LHS: ∫ g_ξ ∂(μ_seq (f n)) = charFun(μ_seq (f n))(ξ) = gaussianRegularize φ ε_n ξ
-    have hlhs : ∀ n, ∫ x, g_ξ x ∂(μ_seq (f n) : Measure V) = charFun (μ_seq (f n) : Measure V) ξ := by
-      intro n; simp [charFun_apply, hg_ξ_def]
-    -- RHS: ∫ g_ξ ∂μ = charFun(μ)(ξ)
-    have hrhs : ∫ x, g_ξ x ∂(μ : Measure V) = charFun (μ : Measure V) ξ := by
-      simp [charFun_apply, hg_ξ_def]
-    -- So charFun(μ_seq (f n))(ξ) → charFun(μ)(ξ)
-    have hcharfun_conv : Tendsto (fun n => charFun (μ_seq (f n) : Measure V) ξ) atTop
-        (𝓝 (charFun (μ : Measure V) ξ)) := by
-      rwa [show (fun n => charFun (↑(μ_seq (f n))) ξ) =
-        (fun n => ∫ x, g_ξ x ∂(μ_seq (f n) : Measure V)) from funext (fun n => (hlhs n).symm),
-        show charFun (↑μ) ξ = ∫ x, g_ξ x ∂(μ : Measure V) from hrhs.symm]
-    -- Also charFun(μ_seq (f n))(ξ) = gaussianRegularize φ (1/(f n + 1)) ξ → φ ξ
-    have hcharfun_vals : ∀ n, charFun (μ_seq (f n) : Measure V) ξ =
-        gaussianRegularize φ (1 / (↑(f n) + 1)) ξ :=
-      fun n => hμ_seq (f n) ξ
-    -- gaussianRegularize φ (1/(f n + 1)) ξ → φ ξ as f n → ∞
-    have heps_tendsto : Tendsto (fun n => (1 : ℝ) / (↑(f n) + 1)) atTop (𝓝[>] 0) := by
-      apply tendsto_nhdsWithin_of_tendsto_nhds_of_eventually_within
-      · have hfn : Tendsto (fun n => (↑(f n) : ℝ)) atTop atTop :=
-          tendsto_natCast_atTop_atTop.comp hf_strict.tendsto_atTop
-        have hfn1 : Tendsto (fun n => (↑(f n) : ℝ) + 1) atTop atTop :=
-          Filter.tendsto_atTop_add_const_right atTop 1 hfn
-        simp_rw [one_div]
-        exact tendsto_inv_atTop_zero.comp hfn1
-      · exact Eventually.of_forall (fun n => Set.mem_Ioi.mpr (by positivity))
-    have hgr_conv : Tendsto (fun n => gaussianRegularize φ (1 / (↑(f n) + 1)) ξ) atTop (𝓝 (φ ξ)) :=
-      (gaussianRegularize_tendsto φ ξ).comp heps_tendsto
-    -- The same sequence also → charFun(μ)(ξ) by weak convergence
-    have hgr_conv' : Tendsto (fun n => charFun (μ_seq (f n) : Measure V) ξ) atTop (𝓝 (φ ξ)) := by
-      rwa [show (fun n => charFun (↑(μ_seq (f n))) ξ) =
-        (fun n => gaussianRegularize φ (1 / (↑(f n) + 1)) ξ) from funext hcharfun_vals]
-    -- By uniqueness of limits: charFun μ ξ = φ ξ
-    exact tendsto_nhds_unique hcharfun_conv hgr_conv'
+  have hex := exists_probabilityMeasure_charFun_eq_of_isPositiveDefinite φ hcont hpd hnorm
   -- Uniqueness: from Mathlib's Measure.ext_of_charFun
   obtain ⟨μ, hμ⟩ := hex
   refine ⟨μ, hμ, fun ν hν => ?_⟩

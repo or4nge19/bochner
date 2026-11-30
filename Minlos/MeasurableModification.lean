@@ -20,7 +20,7 @@ P : (E → ℝ) → WeakDual ℝ E that agrees with the identity on "good paths"
 - `measurableProjection` — P : (E → ℝ) → WeakDual ℝ E
 - `weakDualEmbed` — the embedding WeakDual ℝ E → (E → ℝ)
 
-## Axioms (6 textbook results)
+## Main results (6 textbook results, all proved here)
 
 1. `extensionCLM` — BLT: construct ContinuousLinearMap from good path
 2. `extensionCLM_eq_on_dense` — extension agrees with ω on dense sequence
@@ -688,7 +688,7 @@ lemma projection_embed_eq [SeparableSpace E] [IsHilbertNuclear E] [Nonempty E] :
 
 /-! ## Almost-everywhere properties
 
-These axioms use the **joint characteristic function** hypothesis:
+These theorems use the **joint characteristic function** hypothesis:
   h_cf_joint : ∀ (n : ℕ) (s : Fin n → ℝ) (x : Fin n → E),
     ∫ ω, exp(I * ↑(∑ i, s i * ω(x i))) dν = Φ(∑ i, s i • x i)
 
@@ -803,7 +803,7 @@ private lemma boundedPaths_tail_bound [SeparableSpace E] [IsHilbertNuclear E] [N
   have hp'_hilb : ∀ n, (p' n).IsHilbertian := hp'_data.1
   have hp'_top : WithSeminorms (fun n => p' n) := hp'_data.2.1
   have hp'_hs : ∀ n, (p' (n + 1)).IsHilbertSchmidtEmbedding (p' n) := hp'_data.2.2
-  -- Apply concentration axiom to nuclear seminorms
+  -- Apply the concentration theorem `minlos_concentration` to nuclear seminorms
   obtain ⟨m, C, hC⟩ := minlos_concentration (E := E) Φ ν h_cf_cont h_cf_joint h_normalized
     d p' hp'_top hp'_hilb hp'_hs ε hε
   have h_pm_cont : Continuous (p' m) := hp'_top.continuous_seminorm m

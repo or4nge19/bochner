@@ -455,7 +455,54 @@ private lemma integrable_indicator_prod (ψ : V → ℂ) (hcont : Continuous ψ)
     (Metric.isCompact_of_isClosed_isBounded hS_closed hS_bdd)).integrable_indicator
     hS_closed.measurableSet
 
-set_option maxHeartbeats 1600000 in
+/-- Step 1 of the Fubini identity: the nested set integrals as an iterated integral of an
+    indicator on `V × V`, using `v ∈ closedBall x R ↔ x ∈ closedBall v R`. -/
+private lemma setIntegral_closedBall_eq_integral_indicator (ψ : V → ℂ) (R : ℝ) :
+    ∫ x in Metric.closedBall (0 : V) R, ∫ v in Metric.closedBall x R, ψ v =
+      ∫ x, ∫ v, (Metric.closedBall (0 : V) R ∩ Metric.closedBall v R).indicator
+        (fun _ => ψ v) x := by
+  rw [← integral_indicator measurableSet_closedBall]
+  refine integral_congr_ae (ae_of_all _ fun x => ?_)
+  beta_reduce
+  by_cases hx : x ∈ Metric.closedBall (0 : V) R
+  · rw [Set.indicator_of_mem hx, ← integral_indicator measurableSet_closedBall]
+    refine integral_congr_ae (ae_of_all _ fun v => ?_)
+    beta_reduce
+    rw [← indicator_closedBall_inter ψ R x v, Set.indicator_of_mem hx]
+  · rw [Set.indicator_of_notMem hx]
+    have h0 : ∀ v : V, (Metric.closedBall (0 : V) R ∩ Metric.closedBall v R).indicator
+        (fun _ => ψ v) x = 0 := fun v => Set.indicator_of_notMem (fun h => hx h.1) _
+    simp only [h0, integral_zero]
+
+/-- Steps 2 and 3 of the Fubini identity: swap the integrals and evaluate the inner one,
+    `∫ x, (B ∩ closedBall v R).indicator (fun _ => ψ v) x = vol(B ∩ closedBall v R) • ψ v`. -/
+private lemma setIntegral_closedBall_eq_integral_volume_smul (ψ : V → ℂ) (hcont : Continuous ψ)
+    (hint : Integrable ψ) (R : ℝ) :
+    ∫ x in Metric.closedBall (0 : V) R, ∫ v in Metric.closedBall x R, ψ v =
+      ∫ v, (volume (Metric.closedBall (0 : V) R ∩ Metric.closedBall v R)).toReal • ψ v := by
+  rw [setIntegral_closedBall_eq_integral_indicator ψ R,
+    integral_integral_swap (integrable_indicator_prod ψ hcont hint R)]
+  refine integral_congr_ae (ae_of_all _ fun v => ?_)
+  beta_reduce
+  rw [integral_indicator (measurableSet_closedBall.inter measurableSet_closedBall),
+    setIntegral_const, Measure.real]
+
+/-- The scaling step of the Fubini identity: `vol(B)⁻¹ • ∫ vol(B ∩ closedBall v R) • ψ v`
+    is `∫ overlapRatio R v * ψ v`. -/
+private lemma inv_volume_smul_integral_eq_integral_overlapRatio (ψ : V → ℂ) (R : ℝ)
+    (hR : 0 < R) :
+    (volume (Metric.closedBall (0 : V) R)).toReal⁻¹ •
+        ∫ v, (volume (Metric.closedBall (0 : V) R ∩ Metric.closedBall v R)).toReal • ψ v =
+      ∫ v, (overlapRatio R v : ℂ) * ψ v := by
+  have hvol_ne : (volume (Metric.closedBall (0 : V) R)).toReal ≠ 0 :=
+    ne_of_gt (ENNReal.toReal_pos (ne_of_gt (Metric.measure_closedBall_pos volume 0 hR))
+      (ne_of_lt measure_closedBall_lt_top))
+  rw [← integral_smul]
+  refine integral_congr_ae (ae_of_all _ fun v => ?_)
+  beta_reduce
+  rw [smul_comm, ← smul_assoc, Complex.real_smul, overlapRatio, ite_eq_right hvol_ne,
+    div_eq_mul_inv, smul_eq_mul]
+
 /-- Fubini identity: the averaged double integral equals ∫ ψ · overlapRatio.
     After the inner integral substitution (Haar invariance), we have
     ∫ x in B, ∫ v in closedBall x R, ψ(v). Converting to indicator functions
@@ -469,52 +516,9 @@ private lemma fejer_avg_eq_integral (ψ : V → ℂ) (hcont : Continuous ψ)
       ∫ x in Metric.closedBall (0 : V) R,
         ∫ y in Metric.closedBall (0 : V) R, ψ (x - y) =
     ∫ v, (overlapRatio R v : ℂ) * ψ v := by
-  let B := Metric.closedBall (0 : V) R
-  -- Step 0: Inner integral substitution (Haar invariance)
-  rw [setIntegral_congr_fun measurableSet_closedBall
-    (fun x _ => inner_integral_sub ψ x R)]
-  -- Volume positivity
-  have hvol_ne : (volume B).toReal ≠ 0 :=
-    ne_of_gt (ENNReal.toReal_pos (ne_of_gt (Metric.measure_closedBall_pos volume 0 hR))
-      (ne_of_lt measure_closedBall_lt_top))
-  -- Step 1: Convert nested set integrals to indicator form on V × V
-  have h_to_ind : ∫ x in B, ∫ v in Metric.closedBall x R, ψ v =
-      ∫ x, ∫ v, (B ∩ Metric.closedBall v R).indicator (fun _ => ψ v) x := by
-    trans ∫ x, B.indicator (fun x => ∫ v, (Metric.closedBall x R).indicator ψ v) x
-    · rw [integral_indicator measurableSet_closedBall]
-      congr 1; funext x; exact (integral_indicator measurableSet_closedBall).symm
-    · congr 1; funext x
-      by_cases hx : x ∈ B
-      · rw [Set.indicator_of_mem hx]; congr 1; funext v
-        rw [← indicator_closedBall_inter ψ R x v, Set.indicator_of_mem hx]
-      · rw [Set.indicator_of_notMem hx]
-        rw [show (fun v => (B ∩ Metric.closedBall v R).indicator (fun _ => ψ v) x) = 0 from by
-          funext v; exact Set.indicator_of_notMem (fun h => hx h.1) _]
-        simp
-  -- Suffices: prove the unscaled Fubini identity, then handle scaling
-  suffices h_fubini : ∫ x in B, ∫ v in Metric.closedBall x R, ψ v =
-      ∫ v, (volume (B ∩ Metric.closedBall v R)).toReal • ψ v by
-    rw [h_fubini]
-    -- Push vol(B)⁻¹ inside integral and simplify to overlapRatio
-    calc (volume B).toReal⁻¹ •
-        ∫ v, (volume (B ∩ Metric.closedBall v R)).toReal • ψ v
-      = ∫ v, (volume B).toReal⁻¹ •
-          ((volume (B ∩ Metric.closedBall v R)).toReal • ψ v) :=
-          (integral_smul _ _).symm
-      _ = ∫ v, (overlapRatio R v : ℂ) * ψ v := by
-          congr 1; funext v
-          rw [smul_comm, ← smul_assoc, Complex.real_smul]
-          congr 1; rw [Complex.ofReal_inj]
-          simp only [B]; rw [overlapRatio, ite_eq_right hvol_ne, div_eq_mul_inv,
-            smul_eq_mul]
-  -- Prove h_fubini: Fubini via indicators
-  rw [h_to_ind]
-  -- Step 2: Fubini swap
-  rw [integral_integral_swap (integrable_indicator_prod ψ hcont hint R)]
-  -- Step 3: Evaluate inner integral for each v
-  congr 1; funext v; show _ = (volume (B ∩ Metric.closedBall v R)).toReal • ψ v
-  rw [integral_indicator (measurableSet_closedBall.inter measurableSet_closedBall),
-      setIntegral_const]; rfl
+  rw [setIntegral_congr_fun measurableSet_closedBall (fun x _ => inner_integral_sub ψ x R),
+    setIntegral_closedBall_eq_integral_volume_smul ψ hcont hint R,
+    inv_volume_smul_integral_eq_integral_overlapRatio ψ R hR]
 
 /-- For a continuous integrable PD function ψ, Re(∫ ψ) ≥ 0.
     This is the core result: the Fejér-averaged double integral J_R converges

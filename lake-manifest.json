@@ -7,10 +7,10 @@
    "type": "git",
    "subDir": null,
    "scope": "",
-   "rev": "71704338a967be504cc5262d0d494e18626167df",
+   "rev": "701ab3ecc82758b080fbe07d6c078bf5ebda43bd",
    "name": "kolmogorov_extension4",
    "manifestFile": "lake-manifest.json",
-   "inputRev": "71704338a967be504cc5262d0d494e18626167df",
+   "inputRev": "701ab3ecc82758b080fbe07d6c078bf5ebda43bd",
    "inherited": false,
    "configFile": "lakefile.toml"
   },
