@@ -247,7 +247,7 @@ private lemma extensionFun_continuous (d : ℕ → E) (hd : DenseRange d)
     exact continuous_finsetSum _ (fun i _ => hp_top.continuous_seminorm i)
   -- Image filter is Cauchy in ℝ, hence convergent by completeness
   have h_cauchy : Cauchy (Filter.map ω (nhdsWithin x (Set.range d))) := by
-    haveI : (nhdsWithin x (Set.range d)).NeBot :=
+    have : (nhdsWithin x (Set.range d)).NeBot :=
       mem_closure_iff_nhdsWithin_neBot.mp
         ((show Dense (Set.range d) from hd).closure_eq ▸ Set.mem_univ _)
     refine ⟨inferInstance, ?_⟩
@@ -596,7 +596,7 @@ private lemma measurable_eval_comp_projection
   set p := (IsHilbertNuclear.nuclear_hilbert_embeddings (E := E)).choose
   have hp_top : WithSeminorms (fun n => p n) :=
     (IsHilbertNuclear.nuclear_hilbert_embeddings (E := E)).choose_spec.2.1
-  haveI : FirstCountableTopology E := hp_top.firstCountableTopology
+  have : FirstCountableTopology E := hp_top.firstCountableTopology
   -- Get a sequence d(φ(k)) → f from the dense set
   have hf_mem : f ∈ closure (Set.range d) :=
     (denseRange_denseSeq E).closure_eq ▸ Set.mem_univ f
@@ -920,7 +920,7 @@ theorem projection_ae_eq [SeparableSpace E] [IsHilbertNuclear E] [Nonempty E]
   -- Step 1: Good paths have full measure
   have h_good := goodPaths_ae Φ ν h_cf_joint h_cf_cont h_normalized
   -- Step 2: Choose a sequence d(n_k) → f
-  haveI : FirstCountableTopology E := hp_top.firstCountableTopology
+  have : FirstCountableTopology E := hp_top.firstCountableTopology
   have hf_mem : f ∈ closure (Set.range d) :=
     (denseRange_denseSeq E).closure_eq ▸ Set.mem_univ f
   obtain ⟨seq, hseq_mem, hseq_tendsto⟩ := mem_closure_iff_seq_limit.mp hf_mem

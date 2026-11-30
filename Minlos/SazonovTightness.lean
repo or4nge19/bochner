@@ -735,7 +735,7 @@ theorem gaussian_averaging_bound
     · push Not at hqf
       have hre_le : (φ x).re ≤ ‖φ x‖ := le_trans (le_abs_self _) (abs_re_le_norm _)
       have hnorm_le : ‖φ x‖ ≤ 1 := by
-        rw [← hφ]; haveI : IsProbabilityMeasure μ.toMeasure := inferInstance
+        rw [← hφ]; have : IsProbabilityMeasure μ.toMeasure := inferInstance
         exact norm_charFun_le_one x
       have hneg_re : -(φ x).re ≤ ‖φ x‖ := le_trans (neg_le_abs _) (abs_re_le_norm _)
       linarith
@@ -754,7 +754,7 @@ theorem gaussian_averaging_bound
     -- v4.33: goal now presents as `(f * g) x`; restate in the applied form so
     -- linarith sees the same atoms as h2/h3 below.
     show ‖gaussDensity σ x * (1 - (charFun μ.toMeasure x).re)‖ ≤ ‖2 * gaussDensity σ x‖
-    haveI : IsProbabilityMeasure μ.toMeasure := inferInstance
+    have : IsProbabilityMeasure μ.toMeasure := inferInstance
     have hg_nn := gaussDensity_nonneg' σ x
     have hre := le_trans (le_abs_self (charFun μ.toMeasure x).re) (abs_re_le_norm _)
     have hnre := le_trans (neg_le_abs (charFun μ.toMeasure x).re) (abs_re_le_norm _)
@@ -1022,7 +1022,7 @@ lemma restrictOp_trace_le (S : H →L[ℝ] H) (hS : S.IsPositive)
       ∑ i, @inner ℝ (EuclideanSpace ℝ (Fin n)) _ (b' i) (restrictOp S v (b' i)) ≤
         ∑' i, @inner ℝ H _ (b i) (S (b i)) := by
   intro ι' _ b'
-  haveI : DecidableEq ι' := Classical.decEq _
+  have : DecidableEq ι' := Classical.decEq _
   rw [restrictOp_trace_eq_diag S v hv ι' b']
   exact orthonormal_diag_le_hilbert_trace S hS v hv b hsum
 

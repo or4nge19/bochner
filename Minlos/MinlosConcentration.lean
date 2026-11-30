@@ -844,7 +844,7 @@ private lemma joint_kernel_bound_finite
   have h_meas_z : Measurable eval_z :=
     toLp.measurable.comp (Measurable.of_eval (fun j => measurable_pi_apply (z j)))
   let μ := ν.map eval_z
-  haveI h_prob : IsProbabilityMeasure μ :=
+  have h_prob : IsProbabilityMeasure μ :=
     inferInstance
   let μ' : ProbabilityMeasure V := ⟨μ, h_prob⟩
   -- Step 1: Coordinate access: (eval_z ω) i = ω (z i)
@@ -1137,7 +1137,7 @@ private lemma kernel_concentration_bound
     -- Write z_bad = ⋃_c {ω(z c) ≠ 0}, a countable union (restricted to supp ⊆ range N)
     -- Use tendsto_measure_iUnion via an enumeration
     -- Since ℕ →₀ ℚ is countable, enumerate as f : ℕ → (ℕ →₀ ℚ)
-    haveI : Countable (ℕ →₀ ℚ) := inferInstance
+    have : Countable (ℕ →₀ ℚ) := inferInstance
     -- Define the sets for finite prefixes
     -- For M, consider the first M elements of the enumeration
     -- The monotone sequence {∃ c ∈ {f(0),...,f(M-1)}, ...} increases to z_bad
@@ -1161,7 +1161,7 @@ private lemma kernel_concentration_bound
     -- z(c) for c outside range N is not constrained, but z_bad already restricts)
     -- For each c in z_bad, we have c.support ⊆ range N, so z(c) ∈ ker(p_m)
     -- Enumerate ℕ →₀ ℚ
-    haveI : Nonempty (ℕ →₀ ℚ) := ⟨0⟩
+    have : Nonempty (ℕ →₀ ℚ) := ⟨0⟩
     obtain ⟨f, hf_surj⟩ := exists_surjective_nat (ℕ →₀ ℚ)
     -- Define increasing sets S_M
     let S (M : ℕ) : Set (E → ℝ) := {ω | ∃ i : Fin M,
@@ -1277,7 +1277,7 @@ private lemma tail_bound_uniform
     have h_meas_e : Measurable eval_e :=
       toLp.measurable.comp (Measurable.of_eval (fun j => measurable_pi_apply (e j)))
     let μ := ν.map eval_e
-    haveI h_prob : IsProbabilityMeasure μ :=
+    have h_prob : IsProbabilityMeasure μ :=
       inferInstance
     let μ' : ProbabilityMeasure V := ⟨μ, h_prob⟩
     have h_coord : ∀ (ω : E → ℝ) (i : Fin (k + 1)), (eval_e ω) i = ω (e i) := fun _ _ => rfl
