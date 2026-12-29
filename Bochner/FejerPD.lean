@@ -8,9 +8,11 @@ module
 public import Bochner.PositiveDefinite
 public import Mathlib.Analysis.Fourier.FourierTransform
 public import Mathlib.Analysis.InnerProductSpace.PiL2
+public import Mathlib.MeasureTheory.Group.Integral
 public import Mathlib.MeasureTheory.Measure.Haar.NormedSpace
 public import Mathlib.MeasureTheory.Measure.Prod
 public import Mathlib.MeasureTheory.Integral.DominatedConvergence
+public import Mathlib.MeasureTheory.Integral.Prod
 
 /-!
 # Fourier transform of L¹ positive-definite functions is nonneg
@@ -489,7 +491,7 @@ private lemma fejer_avg_eq_integral (ψ : V → ℂ) (hcont : Continuous ψ)
         rw [← indicator_closedBall_inter ψ R x v, Set.indicator_of_mem hx]
       · rw [Set.indicator_of_notMem hx]
         rw [show (fun v => (B ∩ Metric.closedBall v R).indicator (fun _ => ψ v) x) = 0 from by
-          funext v; exact Set.indicator_of_notMem (fun h => hx h.1) _]
+          funext v; exact Set.indicator_of_notMem (by exact fun h => hx h.1) _]
         simp
   -- Suffices: prove the unscaled Fubini identity, then handle scaling
   suffices h_fubini : ∫ x in B, ∫ v in Metric.closedBall x R, ψ v =

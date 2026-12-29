@@ -16,7 +16,7 @@ by `Finset E`), enabling application of the Kolmogorov extension theorem.
 module
 
 public import Minlos.FinDimMarginals
-public import KolmogorovExtension4.KolmogorovExtension
+public import Mathlib.MeasureTheory.Constructions.KolmogorovExtension
 
 @[expose] public section
 
